@@ -78,10 +78,104 @@ body {
   line-height: 1.6;
 }
 
-main {
+.page {
   max-width: 980px;
   margin: 0 auto;
   padding: 2rem 1.25rem 5rem;
+}
+
+.page.has-toc {
+  max-width: 1320px;
+  display: grid;
+  grid-template-columns: minmax(0, 980px) 260px;
+  gap: 2.5rem;
+  align-items: start;
+}
+
+.content {
+  min-width: 0;
+}
+
+.sidebar {
+  position: sticky;
+  top: 1.5rem;
+  max-height: calc(100vh - 3rem);
+  overflow-y: auto;
+  padding: 0.25rem 0 1rem 1.25rem;
+  border-left: 1px solid var(--border);
+}
+
+.toc h2 {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.toc ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.toc ul ul {
+  padding-left: 0.9rem;
+}
+
+.toc li {
+  margin: 0.2rem 0;
+}
+
+.toc a {
+  display: block;
+  margin-left: -1.25rem;
+  padding: 0.18rem 0 0.18rem 1.2rem;
+  border-left: 2px solid transparent;
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+.toc a:hover {
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.toc a.active {
+  border-left-color: var(--link);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+:where(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-top: 1rem;
+}
+
+@media (max-width: 1100px) {
+  .page.has-toc {
+    display: flex;
+    flex-direction: column;
+    max-width: 980px;
+  }
+
+  .sidebar {
+    position: static;
+    order: -1;
+    width: 100%;
+    max-height: 18rem;
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+
+  .toc a {
+    margin-left: 0;
+    padding-left: 0.6rem;
+  }
 }
 
 nav.back {
@@ -212,12 +306,16 @@ PAGE_TEMPLATE = """<!doctype html>
   }};
 </script>
 <script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+<script defer src="{root}assets/toc.js"></script>
 </head>
 <body>
-<main>
+<div class="page{page_class}">
+<main class="content">
 {nav}
 {content}
 </main>
+{sidebar}
+</div>
 </body>
 </html>
 """
@@ -240,12 +338,52 @@ INDEX_TEMPLATE = """<!doctype html>
 <script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
 </head>
 <body>
-<main>
+<div class="page">
+<main class="content">
 {content}
 </main>
+</div>
 </body>
 </html>
 """
+
+TOC_SCRIPT = """
+(() => {
+  const links = Array.from(document.querySelectorAll('.toc a[href^="#"]'));
+  if (!links.length) return;
+
+  const items = links
+    .map((link) => ({
+      link,
+      heading: document.getElementById(decodeURIComponent(link.hash.slice(1))),
+    }))
+    .filter((item) => item.heading);
+
+  if (!items.length) return;
+
+  const setActive = (activeLink) => {
+    for (const item of items) {
+      item.link.classList.toggle('active', item.link === activeLink);
+    }
+  };
+
+  const update = () => {
+    let current = items[0];
+    for (const item of items) {
+      if (item.heading.getBoundingClientRect().top <= 120) {
+        current = item;
+      } else {
+        break;
+      }
+    }
+    setActive(current.link);
+  };
+
+  update();
+  document.addEventListener('scroll', update, { passive: true });
+  window.addEventListener('resize', update);
+})();
+""".strip()
 
 
 def rel_url(path: Path) -> str:
@@ -261,12 +399,30 @@ def title_for(markdown_text: str, fallback: str) -> str:
     return fallback
 
 
-def render(markdown_text: str) -> str:
+def render_toc(tokens: list[dict]) -> str:
+    """Render Markdown's TOC tokens as a nested list of anchor links."""
+    items = []
+    for token in tokens:
+        children = render_toc(token.get("children", []))
+        href = quote(str(token["id"]), safe="")
+        items.append(
+            f'<li><a href="#{href}">{token["name"]}</a>{children}</li>'
+        )
+    if not items:
+        return ""
+    return "<ul>" + "".join(items) + "</ul>"
+
+
+def render(markdown_text: str) -> tuple[str, str]:
     md = markdown.Markdown(
         extensions=["extra", "sane_lists", "toc"],
-        extension_configs={"toc": {"permalink": True}},
+        extension_configs={
+            "toc": {"permalink": True, "toc_depth": "2-3"}
+        },
     )
-    return md.convert(markdown_text)
+    content = md.convert(markdown_text)
+    toc = render_toc(md.toc_tokens)
+    return content, toc
 
 
 def is_lfs_pointer(path: Path) -> bool:
@@ -338,12 +494,24 @@ def build() -> int:
         out_rel = rel.with_suffix(".html")
         depth = 0 if out_rel.parent == Path(".") else len(out_rel.parent.parts)
         root_prefix = "../" * depth
-        content = render(text)
+        content, toc = render(text)
+        sidebar = ""
+        if toc:
+            sidebar = (
+                '<aside class="sidebar">'
+                '<nav class="toc" aria-label="On this page">'
+                "<h2>On this page</h2>"
+                f"{toc}"
+                "</nav>"
+                "</aside>"
+            )
         page = PAGE_TEMPLATE.format(
             title=html.escape(title),
             root=root_prefix,
+            page_class=" has-toc" if toc else "",
             nav=f'<nav class="back"><a href="{root_prefix}index.html">← All documents</a></nav>',
             content=content,
+            sidebar=sidebar,
         )
         destination = OUT / out_rel
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -353,7 +521,7 @@ def build() -> int:
     # 3. Build the index page from the root README plus a document listing.
     index_parts: list[str] = []
     if root_readme_text.strip():
-        index_parts.append(render(root_readme_text))
+        index_parts.append(render(root_readme_text)[0])
     else:
         index_parts.append("<h1>Attachments</h1>")
 
@@ -378,6 +546,7 @@ def build() -> int:
     assets = OUT / "assets"
     assets.mkdir(parents=True, exist_ok=True)
     (assets / "style.css").write_text(STYLE, encoding="utf-8")
+    (assets / "toc.js").write_text(TOC_SCRIPT, encoding="utf-8")
 
     # 5. Fail loudly if any LFS objects were not materialized. Publishing
     #    pointer text instead of images is the exact problem this workflow
