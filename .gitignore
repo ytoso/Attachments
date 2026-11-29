@@ -1,0 +1,3 @@
+# Local output from .github/scripts/build_pages.py
+_site/
+__pycache__/
