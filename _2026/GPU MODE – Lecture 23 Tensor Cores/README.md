@@ -779,8 +779,6 @@ The reference for it can be found as a pull request. It'll be merged soon. I'll 
 
 ## [1:12:06](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4326)
 
-![Screenshot at 1:12:06 in the video](images/image-2c2cff918b7a7fb86174c1de.jpg)
-
 I hope this is still visible.
 
 ## [1:12:19](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4339)
