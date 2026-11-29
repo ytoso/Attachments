@@ -1,6 +1,6 @@
 
 
-![Seal: Blue starburst seal with text Results Replicated and acm logo.](https://media.githubusercontent.com/media/ytoso/Attachments/refs/heads/main/_2026/papers/BLIS/images/2dfa6ac3edfe874f68aa0cbccaa42322_img.jpg)
+![Seal: Blue starburst seal with text Results Replicated and acm logo.](images/2dfa6ac3edfe874f68aa0cbccaa42322_img.jpg)
 
 A blue starburst seal with a white border. Inside the seal, the text "Results Replicated" is written in a white, sans-serif font. In the center, there is a white diamond containing the "acm" logo.
 
@@ -262,7 +262,7 @@ Note that `AXPY2V` is a special case of `AXPYF` where  $f = 2$ . However, as we 
 
 <sup>9</sup>One may also use cache-level fusing, which, as its name suggests, targets reuse of data while it resides in cache memory. However, in most situations, fusing at the register level will almost always yield superior performance because it allows one to avoid certain memory accesses altogether, rather than simply reduce their cost.
 
-![Diagram showing the transformation of a nested loop algorithm into a single loop using AXPYF, with the resulting flop and memop counts.](https://media.githubusercontent.com/media/ytoso/Attachments/refs/heads/main/_2026/papers/BLIS/images/042733dc5e8e7f5f30b60adba3266cde_img.jpg)
+![Diagram showing the transformation of a nested loop algorithm into a single loop using AXPYF, with the resulting flop and memop counts.](images/042733dc5e8e7f5f30b60adba3266cde_img.jpg)
 
 The diagram illustrates the transformation of a nested loop algorithm. On the left, the original code is shown with  $2mn + m + n$  flops and  $3mn + 2m + n$  memops. In the center, the code is transformed into a single loop using the AXPYF function, with the inner loop replaced by a single line of code. On the right, the resulting code is shown with  $2mn + m + n$  flops and  $\frac{3}{2}mn + 2m + n$  memops.
 
@@ -404,7 +404,7 @@ Level-3 operations make up perhaps the most-used portion of the BLAS.<sup>13</su
 
 <sup>13</sup>This is likely no coincidence, as the level-3 operations are typically capable of achieving a large fraction of peak performance on modern architectures. Thus, application developers have an incentive to express their computation in terms of level-3 operations whenever possible.
 
-![Technical illustration: Micro-kernel matrix multiplication and memory layout diagram.](https://media.githubusercontent.com/media/ytoso/Attachments/refs/heads/main/_2026/papers/BLIS/images/0f985b39edc1d52ba3600c438bc8f0a5_img.jpg)
+![Technical illustration: Micro-kernel matrix multiplication and memory layout diagram.](images/0f985b39edc1d52ba3600c438bc8f0a5_img.jpg)
 
 The diagram illustrates the structure of a micro-kernel for matrix multiplication. It shows the addition of two matrices  $C_i$  and  $A_i$  to produce  $B$ .
 
@@ -617,7 +617,7 @@ The underlying micro-kernel utilized by level-3 operations reported in Figure 13
 
 <sup>28</sup>This version of BLIS may also be uniquely identified by the first 12 digits of its git “commit” (SHA1 hash) number: f60c8adc2f61.
 
-![Multi-panel chart: Comparison of GFLOPS across problem sizes for different BLAS implementations and updates.](https://media.githubusercontent.com/media/ytoso/Attachments/refs/heads/main/_2026/papers/BLIS/images/2a25e8bc21554c0efceda1a8ccf57db3_img.jpg)
+![Multi-panel chart: Comparison of GFLOPS across problem sizes for different BLAS implementations and updates.](images/2a25e8bc21554c0efceda1a8ccf57db3_img.jpg)
 
 The figure contains six line charts arranged in a 3x2 grid, showing GFLOPS (Gigaflops) versus problem size ( $m = n = k$ ) for various BLAS routines. Each chart compares four implementations: BLIS 0.1.0-20, OpenBLAS 0.2.6, ATLAS 3.10.1, and MKL 11.0 Update 4.
 
@@ -650,7 +650,7 @@ Fig. 13. Performance of various implementations of double-precision real  $\text
 
 The register block sizes  $m_r$  and  $n_r$  and cache block sizes  $m_c$  and  $k_c$  were chosen to be identical to the corresponding block sizes used by OpenBLAS. How these block sizes are optimally chosen is beyond the scope of this article; however, we suspect that this topic is fertile ground for future research. For the `DOTXAXPYF` kernel, we chose  $f$  to be as large as possible such that loads into and stores out of registers are minimized (i.e., such that all values necessary for a given iteration can be read and used from registers before being discarded or written back to main memory). We then used this value  $f = 4$
 
-![Multi-panel chart: Comparison of GFLOPS across problem sizes for different BLAS implementations and updates.](https://media.githubusercontent.com/media/ytoso/Attachments/refs/heads/main/_2026/papers/BLIS/images/391ab9e5616ba6311161af4d7a93422b_img.jpg)
+![Multi-panel chart: Comparison of GFLOPS across problem sizes for different BLAS implementations and updates.](images/391ab9e5616ba6311161af4d7a93422b_img.jpg)
 
 The figure contains eight subplots arranged in a 3x2 grid, showing GFLOPS versus problem size ( $m = n$ ) for various BLAS implementations. Each subplot compares four versions: BLIS 0.1.0-20, OpenBLAS 0.2.6, ATLAS 3.10.1, and MKL 11.0 Update 4.
 
@@ -683,7 +683,7 @@ for DOTXF and AXPYF as well, even though these kernels' simpler loop bodies woul
 
 <sup>29</sup>It should be noted that the register set would not have allowed much of an increase in the fusing factors for these two operations—perhaps to  $f = 8$  at most. And even then, the improvement, in terms of avoided memory operations, is relatively small and diminishes quickly for larger values of  $f$ .
 
-![Multi-panel chart: GFLOPS and relative performance versus problem size for dtrsm.](https://media.githubusercontent.com/media/ytoso/Attachments/refs/heads/main/_2026/papers/BLIS/images/abc0eb594f9d2c0daa0e60df05f2a666_img.jpg)
+![Multi-panel chart: GFLOPS and relative performance versus problem size for dtrsm.](images/abc0eb594f9d2c0daa0e60df05f2a666_img.jpg)
 
 The figure contains two plots for the 'dtrsm' benchmark. The left plot shows GFLOPS (GigaFLOPS) on the y-axis (0 to 10) versus problem size ( $m = n$ ) on the x-axis (0 to 2000). The right plot shows Relative performance on the y-axis (0 to 1) versus problem size ( $m = n$ ) on the x-axis (0 to 2000).
 
