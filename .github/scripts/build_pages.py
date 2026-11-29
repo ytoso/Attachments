@@ -306,9 +306,6 @@ def build() -> int:
     markdown_files = [
         p for p in source_files if p.suffix.lower() in MARKDOWN_SUFFIXES
     ]
-    standalone_html = [
-        p for p in source_files if p.suffix.lower() == ".html"
-    ]
 
     pointer_files: list[Path] = []
 
@@ -371,17 +368,6 @@ def build() -> int:
             )
         index_parts.append("</ul>")
 
-    if standalone_html:
-        index_parts.append("<h2>Standalone HTML</h2>")
-        index_parts.append('<ul class="doc-list">')
-        for source in sorted(standalone_html, key=lambda p: p.relative_to(ROOT).as_posix()):
-            rel = source.relative_to(ROOT)
-            href = rel_url(rel)
-            index_parts.append(
-                f'<li><a href="{href}">{html.escape(rel.as_posix())}</a></li>'
-            )
-        index_parts.append("</ul>")
-
     index_html = INDEX_TEMPLATE.format(
         title="Attachments",
         content="\n".join(index_parts),
@@ -404,7 +390,6 @@ def build() -> int:
         return 1
 
     print(f"Built {len(generated)} Markdown page(s) into {OUT}")
-    print(f"Copied {len(source_files)} source file(s); standalone HTML: {len(standalone_html)}")
     return 0
 
 
