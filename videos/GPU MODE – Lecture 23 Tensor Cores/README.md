@@ -7,7 +7,9 @@
 
 ---
 
-## [00:00](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=0)
+## Introduction to CUDA mode
+
+[00:00](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=0)
 
 ![Screenshot at 00:00 in the video](images/image-400dd1ae523032c0120f187c.jpg)
 
@@ -23,13 +25,15 @@ I don't know who is starting among you both. I don't know, Vijay, are you sharin
 
 Feel free to interrupt me. Anyway, let's dive right into it. So today's talk basically focuses on speaking to tensor cores via CUTLASS. And we'll...
 
-## [02:31](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=151)
+[02:31](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=151)
 
 ![Screenshot at 02:31 in the video](images/image-637b9584309eaec758913bd4.jpg)
 
 be walking you through some of the motivations behind CUTLASS, what tensor cores actually are, how we think about writing custom kernels that target Tensor Cores, what the programming model for them is, and end with a very nice demo that shows how to write a Hopper GEMM from scratch using CUTLASS. So, what are tensor cores? So...
 
-## [02:50](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=170)
+## Tensor core fundamentals
+
+[02:50](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=170)
 
 ![Screenshot at 02:50 in the video](images/image-4c152ced190f2f2cab8f7885.jpg)
 
@@ -39,7 +43,7 @@ That, if we do it in hardware, allows us to exploit a lot more spatial and tempo
 
 The illustration on the right-hand side of the slide kind of shows you pictorially what's happening in there, with that.
 
-## [03:43](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=223)
+[03:43](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=223)
 
 ![Screenshot at 03:43 in the video](images/image-99a248fcc8e0317aeadfe64f.jpg)
 
@@ -51,13 +55,15 @@ Ampere took it a step further and turned it into a warp-level tensor core. And t
 
 And this is part of one of the fundamental complexities of writing programs that target Tensor Cores.
 
-## [04:49](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=289)
+## Complexity of GEMM kernels
+
+[04:49](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=289)
 
 ![Screenshot at 04:49 in the video](images/image-86d9ba346da50eec803475c9.jpg)
 
 Why is it so hard? What's so hard about doing matrix multiplications?
 
-## [04:53](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=293)
+[04:53](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=293)
 
 ![Screenshot at 04:53 in the video](images/image-b86e6df8cd0b6973afbb20bf.jpg)
 
@@ -67,19 +73,19 @@ Pretty straightforward, where every single iteration of the for loop computes on
 
 There is a nested hierarchy of threads and a corresponding nested hierarchy of data locations, through which you have to tile your problem to exploit more and more data locality and more and more reuse. So in this case, we're going to take our entire global memory tensors and tile them into this thread-block level.
 
-## [05:55](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=355)
+[05:55](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=355)
 
 ![Screenshot at 05:55 in the video](images/image-108c2664813522376b8c9cca.jpg)
 
 which then further gets tiled to the thread level. And what becomes really difficult is keeping track of all these indices and data, and making sure your address arithmetic doesn't eat into your cost of actually doing the matrix multiplications.
 
-## [06:09](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=369)
+[06:09](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=369)
 
 ![Screenshot at 06:09 in the video](images/image-70c03f30e4a3ac0bfe610f93.jpg)
 
 So, when we introduce Tensor Cores on top of this, which have their own custom layouts of threads and require the input operands to be in those layouts for correct execution, it becomes even harder, right? You kind of go away from this nice canonical triple for loop structure and turn it into this insanity of index bookkeeping. So this is one...
 
-## [06:30](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=390)
+[06:30](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=390)
 
 ![Screenshot at 06:30 in the video](images/image-08535c2e391d946c258f6177.jpg)
 
@@ -89,13 +95,15 @@ Here is a Volta instruction that I showed on one of the first slides. And actual
 
 And then that gets spatially interleaved across the entire shared memory tile of that warp. Furthermore, taking it a step further.
 
-## [07:20](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=440)
+## Tiling and partitioning
+
+[07:20](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=440)
 
 ![Screenshot at 07:20 in the video](images/image-77518e79cbb27b94d5521d0c.jpg)
 
 That one warp's worth of units gets tiled across the entire SM, which is four subpartitions, which is four warps in this case. And then you have even more spatial reuse happening for getting vectorized loads out of shared memory. And all of this kind of gets crazy really quickly. So this is one of the first challenges of writing Tensor
 
-## [07:40](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=460)
+[07:40](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=460)
 
 ![Screenshot at 07:40 in the video](images/image-cd3ce63c7a9f5c030ebe2fe2.jpg)
 
@@ -103,13 +111,15 @@ Core programs. So you have to really think about how to map these data elements 
 
 The layout function would compute the index within which that element is. These handwritten iterators are basically implementing what we would call the post-partition, because they presume that you already have the thread ID available, and they don't separate the thread layout from the data layout. That gets really hard.
 
-## [08:27](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=507)
+## Asynchrony and synchronization
+
+[08:27](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=507)
 
 ![Screenshot at 08:27 in the video](images/image-19f830b887ac32348d5a32cf.jpg)
 
 So this is the first problem.
 
-## [08:29](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=509)
+[08:29](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=509)
 
 ![Screenshot at 08:29 in the video](images/image-e62b73772da38f4630f07a1f.jpg)
 
@@ -117,19 +127,19 @@ The second problem is that of asynchrony and programmer-managed synchronization.
 
 Using shared memory, the programmer is required to set up a software pipeline of data streaming into the tensor core, so that the latencies of memory loads are not going to slow down your computation. If you were to compute with tensor cores naively, the latencies of loading data from global memory are so long that you will never be able to get performance out of it because Amdahl's law will come and eat your lunch.
 
-## [09:14](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=554)
+[09:14](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=554)
 
 ![Screenshot at 09:14 in the video](images/image-7aef9c2f0bb7fe7c221001f9.jpg)
 
 That implies that... Wait, we have one question on the slides that we had before: what was R
 
-## [09:20](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=560)
+[09:20](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=560)
 
 ![Screenshot at 09:20 in the video](images/image-0b0207907397905b706edc51.jpg)
 
 MEM? Is this like register memory, or what is it? Yeah. So the mnemonics here are: SMEM is shared memory, RMEM is register memory, and GMEM is global memory. Okay. Good. General question: other slides, will they be available? Yeah, we'll post a curated version of the slides. Super! Great.
 
-## [09:37](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=577)
+[09:37](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=577)
 
 ![Screenshot at 09:37 in the video](images/image-f22293455b5bd61cf8b2c0da.jpg)
 
@@ -141,13 +151,15 @@ So all of this gets really hard, and this is the second fundamental problem: pro
 
 You do really need to start worrying about these latency-sensitive parts of your code.
 
-## [10:42](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=642)
+## CUTLASS 3 and CUTE
+
+[10:42](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=642)
 
 ![Screenshot at 10:42 in the video](images/image-00dfa4539755197f436e0e30.jpg)
 
 That's where CUTLASS comes in. What CUTLASS really does is it
 
-## [10:46](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=646)
+[10:46](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=646)
 
 ![Screenshot at 10:46 in the video](images/image-2b1c19a41f14c0d6b6ce0602.jpg)
 
@@ -157,7 +169,7 @@ CUTLASS 1.0 was released in 2017, and since then, it has had a native tile-level
 
 All of this complexity is very difficult to reason about if you do not break it down into its moving parts, and that's exactly what CUTLASS does. Having this decomposition across a hierarchy of concepts lets you think about and reason about these things orthogonally. And over the next few slides, I'll illustrate how that actually works.
 
-## [11:47](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=707)
+[11:47](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=707)
 
 ![Screenshot at 11:47 in the video](images/image-d3fcd0f09e678b1820bbac90.jpg)
 
@@ -171,7 +183,7 @@ And in those cases, we provide static asserts at compile time to make sure that 
 
 There's been a very large focus on reducing the API surface area of CUTLASS 3 compared with CUTLASS 2, so that people have single points of entry.
 
-## [13:10](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=790)
+[13:10](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=790)
 
 ![Screenshot at 13:10 in the video](images/image-beaebd91c713caf4140cc2bf.jpg)
 
@@ -179,13 +191,13 @@ What does CUTLASS support today? It supports convolutions. Of course, we had mat
 
 And we also support the Epilogue Visitor Tree, which allows people to write customized fused kernels without ever having to worry about how tensor cores actually work. I'll be covering all of these to a certain extent.
 
-## [13:42](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=822)
+[13:42](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=822)
 
 ![Screenshot at 13:42 in the video](images/image-3f0fff3c2354de3447702225.jpg)
 
 We also support FP8 data types that you might have heard of before. There is a very convenient pip wheel that CUTLASS has, and there's a lot more on GitHub that you can find.
 
-## [13:54](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=834)
+[13:54](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=834)
 
 ![Screenshot at 13:54 in the video](images/image-627ee7fd2a792e4e783e3e73.jpg)
 
@@ -195,13 +207,15 @@ canonical layout representation, where each layout is treated as a composition o
 
 They beautifully compose with swizzle functors, making the development of swizzle functions super easy. Perhaps the coolest feature of CuTe is that it provides a formalized layout algebra, where you can compose multiple layouts together, and then the return type is just another layout. One question
 
-## [14:55](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=895)
+## CUTLASS conceptual hierarchy
+
+[14:55](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=895)
 
 ![Screenshot at 14:55 in the video](images/image-8b84af36f6c8271af0768aa1.jpg)
 
 to the CuTe team is: what is multi-mode in this setting?
 
-## [15:00](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=900)
+[15:00](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=900)
 
 ![Screenshot at 15:00 in the video](images/image-57921c39d8e9b04512fc34b6.jpg)
 
@@ -209,7 +223,7 @@ Multi-mode over here would mean... For example, this shape is actually a 2D shap
 
 It's actually inspired by cuTENSOR and some of the use cases that arise during tensor contractions. It does make use of functional programming because template metaprogramming is by definition functional. You're returning types, and that is a very functional thing to do, but no, it's not inspired by functional programming per se.
 
-## [15:47](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=947)
+[15:47](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=947)
 
 ![Screenshot at 15:47 in the video](images/image-2999cf66caaa8c1844a762fd.jpg)
 
@@ -219,7 +233,7 @@ Now we have thread layouts and data layouts defined separately, and then we part
 
 So there's been a lot of cool research enabled by easier treatment of layouts.
 
-## [16:34](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=994)
+[16:34](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=994)
 
 ![Screenshot at 16:34 in the video](images/image-d227b6c55e2d8396e95a7cd2.jpg)
 
@@ -239,13 +253,13 @@ On top of this sits the kernel layer, which consists of the outer loops that inv
 
 As well as constructing the arguments coming from the host side and then mapping them onto the ABI when the kernel actually launches. The device layer in CUTLASS is kind of just a shim. It's just a handle to a kernel, so we won't focus on that too much. It's basically like having a Kubernetes handle.
 
-## [19:24](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1164)
+[19:24](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1164)
 
 ![Screenshot at 19:24 in the video](images/image-792ea0d411a41674a9f910e8.jpg)
 
 VJ, could you clarify what microkernel means in this?
 
-## [19:29](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1169)
+[19:29](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1169)
 
 ![Screenshot at 19:29 in the video](images/image-35c4670ea82c7c3ec4ed4461.jpg)
 
@@ -255,7 +269,7 @@ And the temporal microkernel then describes how they interact with each other, h
 
 That buys us a lot of simplification in the actual implementation of the library, because you can keep one thing constant and change the other one, or the other way around. I have examples of this later down the line. Thank you very much.
 
-## [20:30](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1230)
+[20:30](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1230)
 
 ![Screenshot at 20:30 in the video](images/image-971ef410d2a6d68a39b7af89.jpg)
 
@@ -267,13 +281,15 @@ This is what's orchestrating how your entire global memory problem is decomposed
 
 This lets you manage buffers and shared memory to make sure you don't have race conditions, and so that you can use a very nice producer-consumer API that should appeal if you've used any kind of task-parallel programming.
 
-## [21:52](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1312)
+## Main loop and epilogue
+
+[21:52](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1312)
 
 ![Screenshot at 21:52 in the video](images/image-457204a88b48894123294701.jpg)
 
 Okay, that's enough theory. Let's actually look at what a CUTLASS GEMM looks like.
 
-## [21:58](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1318)
+[21:58](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1318)
 
 ![Screenshot at 21:58 in the video](images/image-363f50c5491365108468c10c.jpg)
 
@@ -283,7 +299,7 @@ This is the actual temporal microkernel that's going to execute your matrix mult
 
 What type you want to use for the accumulator? What's your tile shape and cluster shape? Everything else is just left to auto. If you leave everything to auto and tell me which architecture you want to compile the kernel for, we'll automatically generate a kernel for you.
 
-## [22:57](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1377)
+[22:57](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1377)
 
 ![Screenshot at 22:57 in the video](images/image-7584d77e8a87d950072fe0eb.jpg)
 
@@ -301,7 +317,9 @@ And in those cases, we'll tell you that there is no valid kernel for that. Yes, 
 
 You may have a typical BLAS-3 GEMM that will compute $A \times B$, scale that result by an $\alpha$, and then add another matrix $C$, which is of the same shape as $A \times B$. Then store it into a $D$ matrix, and that's what this is. The epilogue is actually doing the pointwise operations at the end of the matrix computation. Thanks for clarifying.
 
-## [25:21](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1521)
+## Kernel fusion and dispatch
+
+[25:21](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1521)
 
 ![Screenshot at 25:21 in the video](images/image-dbc23ec096996136c2554a2b.jpg)
 
@@ -309,7 +327,7 @@ Diving deeper, this is kind of the dispatch mechanism for picking specific main 
 
 Because tuning these for performance is actually quite a challenging task, we do that for you and provide these off the shelf. The idea here is that these single-tile GEMMs are extremely optimized for the architecture, and we provide them so that you can reuse them for your custom kernels. I will cover how to write custom kernels.
 
-## [26:04](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1564)
+[26:04](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1564)
 
 ![Screenshot at 26:04 in the video](images/image-4d2747b59906d6069315929f.jpg)
 
@@ -319,7 +337,7 @@ And what the kernel layer is implementing is grid planning logic and the global 
 
 I can just take any collective that I've implemented in the past and compose it freely with this kernel layer that now implements it.
 
-## [26:56](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1616)
+[26:56](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1616)
 
 ![Screenshot at 26:56 in the video](images/image-ac8944103932d12f8ee7588c.jpg)
 
@@ -327,13 +345,13 @@ The Collective Builder that I showed earlier provides you with a convenience int
 
 And five stages in shared memory. And in that case, you can swap out the auto settings.
 
-## [27:24](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1644)
+[27:24](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1644)
 
 ![Screenshot at 27:24 in the video](images/image-7849b9053e74e57dbb026c97.jpg)
 
 For opt-ins. And these are incremental updates. Because what's actually happening behind the curtain is that this Collective Builder is taking these architecture-agnostic descriptions of your problem that have nothing to do with Tensor Cores and actually constructing the layouts needed to
 
-## [27:40](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1660)
+[27:40](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1660)
 
 ![Screenshot at 27:40 in the video](images/image-eeb8ae95b367a8cf84432d27.jpg)
 
@@ -343,25 +361,27 @@ The items highlighted in green are some of the decisions that the builder has ma
 
 lets you not have to worry about it and just focus on writing the actual fusion or the kernel that you really want. In this case, all of these decisions are made, including the selection of composed layouts that have swizzling for shared memory, based on just what you give to the builder.
 
-## [28:40](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1720)
+[28:40](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1720)
 
 ![Screenshot at 28:40 in the video](images/image-05717a4671e2b172c387ecc1.jpg)
 
 Convolutions have a very similar API. It's exactly the same thing, frankly.
 
-## [28:44](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1724)
+[28:44](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1724)
 
 ![Screenshot at 28:44 in the video](images/image-612297a112da38ada41318d2.jpg)
 
 Instead of giving your input strides as row-major or column-major, you're giving your convolution operation: fprop, dgrad, or wgrad, or whatever it may be. And the spatial dimension—you can have a 1D, 2D, or 3D convolution. Everything else basically remains the same. And what's
 
-## [29:02](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1742)
+[29:02](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1742)
 
 ![Screenshot at 29:02 in the video](images/image-d2cb5eab7ad21a01635b997b.jpg)
 
 happening behind the scenes is, again, the builder is going to take your description of the convolution problem that you want to implement and map it onto many of the complex strategies that are required to extract performance on the hardware.
 
-## [29:16](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1756)
+## Customizing CUTLASS kernels
+
+[29:16](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1756)
 
 ![Screenshot at 29:16 in the video](images/image-ab20e5113c79682d69442433.jpg)
 
@@ -369,7 +389,7 @@ So, how does all of this help you write custom kernels that make Tensor Cores si
 
 take as much of CUTLASS that's already out there and only customize the part that you need.
 
-## [29:42](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1782)
+[29:42](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1782)
 
 ![Screenshot at 29:42 in the video](images/image-c05a21fcfce27e2b3dd21764.jpg)
 
@@ -379,7 +399,7 @@ Or customize it in whatever way you want, then compose with an existing schedule
 
 And just compose with any custom outer-loop schedule. All of this just beautifully composes. You literally do not have to modify any other file, so your changes get localized to the abstraction where they belong.
 
-## [30:32](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1832)
+[30:32](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1832)
 
 ![Screenshot at 30:32 in the video](images/image-aa3dc42739499c92b41c7a15.jpg)
 
@@ -389,7 +409,7 @@ The arguments that you need to change that you pass to the kernel only change in
 
 And this mirrors in the hierarchy.
 
-## [31:18](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1878)
+[31:18](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1878)
 
 ![Screenshot at 31:18 in the video](images/image-05103ba4002b873f96c6fd5b.jpg)
 
@@ -399,7 +419,7 @@ If you were to reuse the pipelines and implement it, it actually decomposes the 
 
 to reason about than one as a single unit. So just like you would break down data locality and layouts into a hierarchical fashion, you can also break down synchronization into a hierarchical organization.
 
-## [32:16](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1936)
+[32:16](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=1936)
 
 ![Screenshot at 32:16 in the video](images/image-313aa9045c914b18f8a3dae5.jpg)
 
@@ -415,7 +435,9 @@ The same thing applies to epilogue fusions, but that's actually one place where 
 
 And at that point, everything else remains the same, which is your main loops, your epilogues, your entire collective. And that's actually how StreamK is implemented in CUTLASS 3. We don't write a new kernel layer. To implement StreamK, we take the vanilla kernel layer and just compose with a separate tile scheduler.
 
-## [34:07](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2047)
+## Epilogue fusion visitor
+
+[34:07](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2047)
 
 ![Screenshot at 34:07 in the video](images/image-58785693c8d572c7962b4150.jpg)
 
@@ -423,13 +445,13 @@ So this is the mixed-input GEMM I was talking about, and this is also a feature 
 
 These are the kernels that fuse the dequant step into the kernel itself. In CUTLASS, that doesn't mean you write an entirely new kernel; you simply write a new main loop that does the upcast. And everything else remains the same. You get all the rest of the things for free.
 
-## [34:41](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2081)
+[34:41](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2081)
 
 ![Screenshot at 34:41 in the video](images/image-c5f333c750d9224064749158.jpg)
 
 Similarly, for epilogues, this is one place where we can do epilogue fusions very easily via something we call the epilogue visitor tree, which basically lets you express the fusion operations as a directed acyclic graph of operations on top of the accumulator of the result of the main loop. So let's go
 
-## [35:02](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2102)
+[35:02](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2102)
 
 ![Screenshot at 35:02 in the video](images/image-7c0a7cc39d0dc5bccf49df8d.jpg)
 
@@ -437,25 +459,27 @@ through an example of what that looks like. Let's say I want to implement this k
 
 Then you fetch the accumulator. Then the bias computation is a column-wise broadcast, and then we're going to do a ternary compute node that does the multiply and add using these three as the operation. And this extends all the way down. This now becomes a result node that you can compose later down the line. And here you go: multiply-add of these three is your computation.
 
-## [35:51](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2151)
+[35:51](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2151)
 
 ![Screenshot at 35:51 in the video](images/image-360a0d1283721d1a9e675e5b.jpg)
 
 And this, again, is itself hierarchical, right? So you can compose any tree that you want in a similar fashion. And finally, the ReLU is just a composition of the result of this node over here. And you can write any arbitrary
 
-## [36:04](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2164)
+[36:04](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2164)
 
 ![Screenshot at 36:04 in the video](images/image-1c8041f88761f79c1eaf1f69.jpg)
 
 epilogue visitor this way.
 
-## [36:07](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2167)
+## Python interface and profiling
+
+[36:07](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2167)
 
 ![Screenshot at 36:07 in the video](images/image-d7637e9a5faa12b7488f124d.jpg)
 
 We make this even simpler than it is: you can actually create arbitrary epilogue fusions via the CUTLASS Python interface directly, where you can define your epilogue fusion as just a Python function. So in this case, this is exactly the same fusion as I had before. And what
 
-## [36:25](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2185)
+[36:25](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2185)
 
 ![Screenshot at 36:25 in the video](images/image-39020bce2dae66c365b2f4a3.jpg)
 
@@ -463,25 +487,25 @@ you can do is give your dimensions of the input tensors as torch tensors that ar
 
 The Python interface will actually dump the C++ epilogue visitor tree code for you. And you can even emit a PyTorch CUDA extension for this using Python. So you can integrate any arbitrary epilogue fusion directly into your PyTorch model if you want.
 
-## [37:06](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2226)
+[37:06](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2226)
 
 ![Screenshot at 37:06 in the video](images/image-716d7ad58c7571d1770b9fc9.jpg)
 
 A peek behind the scenes at how the epilogue visitor actually works. Using the domain knowledge that we have about how to make epilogues performant, we actually take your epilogue visitor and those callbacks within the visitor
 
-## [37:21](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2241)
+[37:21](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2241)
 
 ![Screenshot at 37:21 in the video](images/image-adafcd216440cc418092ba60.jpg)
 
 get strategically inserted within the sequence of operations happening within the epilogue, and that's how they get interleaved together. Again, don't focus on the details; this is kind of just a behind-the-scenes look at how this thing works and how it is implemented. But you can always read the code. It's all open source. Want to take it?
 
-## [37:39](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2259)
+[37:39](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2259)
 
 ![Screenshot at 37:39 in the video](images/image-f7cf007ecf3073bbe1c22cea.jpg)
 
 Peter, can you speak a little bit about this—like how the Python library and the C++
 
-## [37:45](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2265)
+[37:45](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2265)
 
 ![Screenshot at 37:45 in the video](images/image-9873a9ea64bbbf4373d1da3c.jpg)
 
@@ -489,7 +513,7 @@ library basically interact, where and when the compilation happens, and how you 
 
 Yes, there is caching implemented as well. So if you run the same kernel again, it won't compile it again. And it'll maintain a cache of all of the kernels that you've come across so far. Okay.
 
-## [38:17](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2297)
+[38:17](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2297)
 
 ![Screenshot at 38:17 in the video](images/image-31b8b07f940270c757711ab3.jpg)
 
@@ -501,17 +525,19 @@ You can even dump the PTX if you care about that with some of the plugins that w
 
 So there's a lot of fancy features within CUTLASS Profiler. It'll also make sure your inputs and outputs are not cached in L2, so your performance numbers are not artificially inflated. Anyway, long story short: use the CUTLASS Profiler to figure out what the best kernel is for a given
 
-## [39:35](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2375)
+## Hopper architecture overview
+
+[39:35](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2375)
 
 ![Screenshot at 39:35 in the video](images/image-8c05d8fa97acf9aceacf1fe8.jpg)
 
 Okay. With that, that concludes my section of the CUTLASS overview. I will now hand it to Pradeep to cover the Hopper-specific bits as well as do the demo. Thank you very much, Vijay. Thanks. Um. Can folks hear me? Yes, we can hear.
 
-## [40:03](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2403)
+[40:03](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2403)
 
 ![Screenshot at 40:03 in the video](images/image-89966c208e521f5095d23ba3.jpg)
 
-## [40:09](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2409)
+[40:09](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2409)
 
 ![Screenshot at 40:09 in the video](images/image-3dcba36add77ea9914b9e17b.jpg)
 
@@ -519,7 +545,7 @@ So, starting over from Vijay's presentation, which covered nicely CUTLASS itself
 
 This specific slide set, I'd like to give acknowledgement to Stephen Jones, who is an excellent speaker. If you ever need to learn in detail, he usually gives GTC talks on programming models for different architectures. And I would highly recommend everyone see those talks. They are available freely online.
 
-## [40:57](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2457)
+[40:57](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2457)
 
 ![Screenshot at 40:57 in the video](images/image-1724f893afd88a993e9434d5.jpg)
 
@@ -527,7 +553,7 @@ So, the GPU programming model itself is quite familiar to most folks in this dom
 
 Like increase the contrast, or perform convolution on it using a filter, and so on. So you typically break down the work into a grid.
 
-## [41:26](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2486)
+[41:26](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2486)
 
 ![Screenshot at 41:26 in the video](images/image-8a6673a0109d37c9aa28401b.jpg)
 
@@ -537,7 +563,9 @@ These blocks are essentially handled by many threads within each block. They all
 
 On a massively parallel machine like a GPU, this work can be accelerated across all these thread blocks, which can independently run on different streaming multiprocessors, or even within the same multiprocessor if there is no resource conflict, and so on. So, what is
 
-## [42:33](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2553)
+## Distributed shared memory
+
+[42:33](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2553)
 
 ![Screenshot at 42:33 in the video](images/image-51c72d135eddeb77fde048ca.jpg)
 
@@ -545,7 +573,7 @@ new in Hopper? It is that there is a new introduction to this thread hierarchy, 
 
 In utilizing the locality of how these blocks are present: as you can see from this image, there is a lot of data that potentially can be shared or reused across these blocks if they are co-scheduled, or you can exploit some amount of locality in them.
 
-## [43:19](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2599)
+[43:19](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2599)
 
 ![Screenshot at 43:19 in the video](images/image-1896e3db2c498e70b72a66aa.jpg)
 
@@ -553,7 +581,7 @@ As to how this locality is represented, essentially that thread block cluster ge
 
 The benefit of thread block clusters is that they get co-scheduled onto a GPC, which means that there is a lot of possibility in terms of exploiting faster synchronization, reuse of data, sharing of data, and so on. So this is essentially the benefit of introducing thread block clusters into the thread hierarchy.
 
-## [44:17](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2657)
+[44:17](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2657)
 
 ![Screenshot at 44:17 in the video](images/image-cbd5425906ed087c4fcc4890.jpg)
 
@@ -561,7 +589,9 @@ Users are familiar with shared memory, and shared memory is associated with indi
 
 This creates what is known as distributed shared memory, wherein data from a different shared memory can be accessed by another SM within the same thread block cluster. Again, this is possible because of how they are co-located within the same GPU processing cluster. So this opens a lot of doors in terms of how one can utilize this to get better bandwidth, better reuse, faster synchronization, and so on.
 
-## [45:14](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2714)
+## Asynchronous barriers and TMA
+
+[45:14](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2714)
 
 ![Screenshot at 45:14 in the video](images/image-cab4a526962cdc1d0b984a3a.jpg)
 
@@ -573,7 +603,7 @@ Say some threads which are producing data produce data very fast. It is impossib
 
 For them to consume the data that is produced by all the producers. So splitting this producer-consumer into split arrive/wait barriers was introduced in Ampere. This asynchronous barrier is a concept that is fully embraced in Hopper, as you will see later. The majority of the concepts have been moved from the synchronous part to asynchronous agents, which are running both producers and consumers.
 
-## [47:11](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2831)
+[47:11](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2831)
 
 ![Screenshot at 47:11 in the video](images/image-51e53d773c8aa444e84e588a.jpg)
 
@@ -581,7 +611,7 @@ So now we see that this concept is also embraced by the CUDA barrier, which is p
 
 And do independent work, and wait only when it needs to wait. So the arrive-wait mechanism is supported in hardware, and it is accelerated in hardware starting from Hopper. This gives a user tremendous benefit in terms of fast synchronization without forcing them into using either complex semaphores or being forced to use __syncthreads(), which essentially causes all threads in the thread block to stall.
 
-## [48:14](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2894)
+[48:14](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2894)
 
 ![Screenshot at 48:14 in the video](images/image-b6d9bac7b906c031ec909728.jpg)
 
@@ -589,7 +619,9 @@ Now, taking it one step further, Hopper introduces the concept of barriers, whic
 
 With the transaction counts that they have completed, in terms of loading from global to shared, and so on. This allows the producers and consumers to independently track the arrival counts and the transaction counts, and figure out when they need to—how long they need to wait before they can essentially take care of using the result.
 
-## [49:08](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2948)
+## Hopper tensor cores
+
+[49:08](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=2948)
 
 ![Screenshot at 49:08 in the video](images/image-8f296ae670ab9cc3344c08e0.jpg)
 
@@ -603,7 +635,7 @@ data which is aware of this tensor, aware of its bounds, aware of its strides, a
 
 One benefit of it is that it also allows you; because it is an asynchronous instruction, there needs to be a way to track completion of this instruction. It is tracked using transaction barriers.
 
-## [51:22](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3082)
+[51:22](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3082)
 
 ![Screenshot at 51:22 in the video](images/image-03756591a002ebefc8c9978f.jpg)
 
@@ -615,7 +647,9 @@ TensorFloat-32 formats, and also improved double-precision tensor cores, which a
 
 one to essentially try to target tensor cores, to essentially maximize the usage of the GPU.
 
-## [52:50](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3170)
+## Warp group instructions
+
+[52:50](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3170)
 
 ![Screenshot at 52:50 in the video](images/image-601236a99d453076b954ea0b.jpg)
 
@@ -623,7 +657,7 @@ Here we just look at the typical shapes of instructions that are used for the MM
 
 This is about $3\times$ faster than Ampere, and you can just draw a trend line as to how it is growing in terms of performance year over year or generation over generation. This is just a reference table one can reference for different shapes. But the important point to note here is that the shape of the MMA is also increasing, starting from the Volta generation to the Ampere generation to the Hopper generation.
 
-## [53:42](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3222)
+[53:42](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3222)
 
 ![Screenshot at 53:42 in the video](images/image-6354ffc1f55decdcb11e49db.jpg)
 
@@ -635,7 +669,9 @@ That is another difference in how the tensor core works. It has the capability t
 
 versus in Hopper, they come from shared memory, with A optionally loadable from registers.
 
-## [55:13](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3313)
+## Anatomy of high performance
+
+[55:13](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3313)
 
 ![Screenshot at 55:13 in the video](images/image-be4ba1e3fb0bc9f828755031.jpg)
 
@@ -647,7 +683,7 @@ Using the generic concepts of layouts, shapes, and strides, we represent the thr
 
 Now, in terms of how the tensor cores themselves have evolved from Ampere, they have gotten much bigger, as you can see, for the MMA shapes themselves.
 
-## [56:46](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3406)
+[56:46](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3406)
 
 ![Screenshot at 56:46 in the video](images/image-d4ade4ea8f7c9c25e1d07652.jpg)
 
@@ -655,7 +691,7 @@ And now in Hopper, the MMA shape is 64. This is again an example shape, but ther
 
 Both operands are coming from shared memory. If you get one operand from register memory, you would see this as an RS MMA atom. And all of these essentially showcase how the Hopper tensor cores have evolved over the Ampere tensor cores.
 
-## [57:32](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3452)
+[57:32](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3452)
 
 ![Screenshot at 57:32 in the video](images/image-da03f01a931eb1538e2af7f5.jpg)
 
@@ -663,7 +699,7 @@ In terms of actually accessing the PTX instruction, I am just going to leave thi
 
 Rudy is also asking—OK, PTX. I guess this is only for the super-special case, but also these ones which you showed before—they are, I guess, like ordinary. Is it hidden behind an abstraction which you have in CUTLASS?
 
-## [58:15](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3495)
+[58:15](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3495)
 
 ![Screenshot at 58:15 in the video](images/image-831f2104caf7a64612fe8ecc.jpg)
 
@@ -671,13 +707,15 @@ So, it is also not necessary that users or developers normally deal at this leve
 
 What tiles to use? How to tile them across shared memory? Because it has all the information for you. So all the smarts are built into the builder, but if one wants to write a custom kernel, all this information would start to become important.
 
-## [58:58](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3538)
+## Hopper kernel walkthrough
+
+[58:58](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3538)
 
 ![Screenshot at 58:58 in the video](images/image-9baa64da2f968739a9565ea1.jpg)
 
 With that, we can essentially move on to the anatomy of a high-performance GEMM on Hopper.
 
-## [59:08](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3548)
+[59:08](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3548)
 
 ![Screenshot at 59:08 in the video](images/image-07cd271bbbffef2d8b2fda5b.jpg)
 
@@ -687,7 +725,7 @@ In shared memory, in register memory, or in some cases even global memory—this
 
 If asynchrony is not handled properly, it can again lead to large stalls in the system, where producers have not produced enough data, consumers are waiting on the data, and so on.
 
-## [1:00:22](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3622)
+[1:00:22](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3622)
 
 ![Screenshot at 1:00:22 in the video](images/image-656175fb83b98a103340873d.jpg)
 
@@ -713,13 +751,13 @@ One more important aspect of using all of this—doing all of this—is making s
 
 TMA knows about swizzling, and you can prescribe to TMA to write it in some specific swizzle format. MMA knows about swizzling as well, so it will make sure it reads data in that swizzle format as efficiently as possible, making sure you avoid any shared memory conflict. So essentially, this is a mechanism described by both TMA and MMA together.
 
-## [1:04:45](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3885)
+[1:04:45](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3885)
 
 ![Screenshot at 1:04:45 in the video](images/image-d81da7fa4da3e2920db0b230.jpg)
 
 Putting it together, Vijay, we have one question. Maybe if you could—somebody asks if you could give an example of good pipelining
 
-## [1:04:54](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3894)
+[1:04:54](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3894)
 
 ![Screenshot at 1:04:54 in the video](images/image-752a3d5c7a6817d934e261ee.jpg)
 
@@ -729,7 +767,7 @@ Versus, if you know that your data is going to be L2 resident—your previous ke
 
 Good or bad cannot be a general prescription. It depends on the problem, but the idea is to make sure you have enough latency coverage to make sure you're not bottlenecked by memory. Okay. Thank you.
 
-## [1:06:01](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3961)
+[1:06:01](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=3961)
 
 ![Screenshot at 1:06:01 in the video](images/image-aacc92b2787e56a3bd8df676.jpg)
 
@@ -739,7 +777,7 @@ The epilogue is essentially anything that you want to post-process after your MM
 
 Registers and so on. Essentially, what happens is that data can move directly from global memory to shared memory to tensor cores.
 
-## [1:07:00](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4020)
+[1:07:00](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4020)
 
 ![Screenshot at 1:07:00 in the video](images/image-b5400e590fff08bb318fc181.jpg)
 
@@ -765,101 +803,103 @@ This can also be done using TMA. TMA can copy both ways: from global to shared a
 
 by reducing the surface area in terms of manageable pieces and reducing them into simple producer-consumer acquire, commit, wait, and release interfaces.
 
-## [1:11:42](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4302)
+[1:11:42](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4302)
 
 ![Screenshot at 1:11:42 in the video](images/image-b9984edf79a580e88667fb0f.jpg)
 
 We can now proceed to the next section, which is essentially walking through a Hopper tensor core in the underlines.
 
-## [1:11:53](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4313)
+## Device code and final orchestration
+
+[1:11:53](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4313)
 
 ![Screenshot at 1:11:53 in the video](images/image-d32913dc9c725848fb14ce04.jpg)
 
 The reference for it can be found as a pull request. It'll be merged soon. I'll stop and reshare here.
 
-## [1:12:06](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4326)
+[1:12:06](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4326)
 
 I hope this is still visible.
 
-## [1:12:19](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4339)
+[1:12:19](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4339)
 
 ![Screenshot at 1:12:19 in the video](images/image-5188cb6b7ee80dd7771e1687.jpg)
 
 Yes, it's visible. This is essentially showing a Hopper SM90 WGMMA example. It's available in the CUTLASS repository right now for reference for anyone interested in going through it.
 
-## [1:12:37](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4357)
+[1:12:37](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4357)
 
 ![Screenshot at 1:12:37 in the video](images/image-aaff305ed49bae15f5afa937.jpg)
 
 I can probably paste a link in the chat as well for those interested.
 
-## [1:12:44](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4364)
+[1:12:44](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4364)
 
 ![Screenshot at 1:12:44 in the video](images/image-016d68bd98ab516e398c03e9.jpg)
 
 So the idea is to essentially put it all together. We've spoken about a lot of concepts over the last one hour or so. This is trying to put it together in a single kernel, which is in a pretty concise manner. For simplicity, we can start directly with the host code, and then we can come to the device code.
 
-## [1:13:09](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4389)
+[1:13:09](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4389)
 
 ![Screenshot at 1:13:09 in the video](images/image-f57f9e02bde503715121f6f2.jpg)
 
 We just look at the whole setup for a typical GEMM operation. Say a GEMM T N T N essentially stands for transposes and non-transposes. That means the $A$ operand is T, which is column-major. And the $B$ operand—oh, T is row-major, and the $B$ operand is N, which is column-major. So.
 
-## [1:13:33](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4413)
+[1:13:33](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4413)
 
 ![Screenshot at 1:13:33 in the video](images/image-6d5cf08caaad0ac504e3ad94.jpg)
 
 The problem essentially for GEMM is defined in terms of three important numbers: $m$, $n$, and $k$. So $A$ is an $m \times k$ matrix, $B$ is an $n \times k$ matrix, and the problem essentially decomposes into an $m \times n$ result.
 
-## [1:13:48](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4428)
+[1:13:48](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4428)
 
 ![Screenshot at 1:13:48 in the video](images/image-0f98fe645239a51eb5ac42f5.jpg)
 
 Now this is where we'll start employing all the principles of CuTe and CUTLASS, essentially, to build a GEMM. Now, because we don't have access to builders, we will be forcibly making some decisions, which may seem random, but this is where the builders essentially help you in making sure that this is a correct choice. But we will still discuss some of them.
 
-## [1:14:11](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4451)
+[1:14:11](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4451)
 
 ![Screenshot at 1:14:11 in the video](images/image-570e954766cc1d91a854837d.jpg)
 
 So first, we essentially define the $A$, $B$, and $C$ matrices in terms of shapes and strides. So we define the stride of
 
-## [1:14:22](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4462)
+[1:14:22](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4462)
 
 ![Screenshot at 1:14:22 in the video](images/image-02eedc890bd6fa3a94459b87.jpg)
 
 $A$ as... As an input, but essentially it comes from the fact that you have the tensors themselves have
 
-## [1:14:32](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4472)
+[1:14:32](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4472)
 
 ![Screenshot at 1:14:32 in the video](images/image-9a2588016ec895f4459543b3.jpg)
 
 allocations of memory, and it has a shape which is 2D. And the contiguous dimension width is essentially your leading dimension width. So we can see that.
 
-## [1:14:45](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4485)
+[1:14:45](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4485)
 
 ![Screenshot at 1:14:45 in the video](images/image-efa5b5c1428a193a8878ea89.jpg)
 
 We employ the Thrust library to simplify the memory allocations and so on, so we have three tensors $A$, $B$, and $C$.
 
-## [1:14:56](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4496)
+[1:14:56](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4496)
 
 ![Screenshot at 1:14:56 in the video](images/image-153af6a7ba32124e23414cc8.jpg)
 
 Which are $M \times K$, $N \times K$, and $M \times N$. And once the allocations themselves are done, we move on to the CuTe portion.
 
-## [1:15:10](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4510)
+[1:15:10](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4510)
 
 ![Screenshot at 1:15:10 in the video](images/image-f467a3e901dae3e41a4d16a1.jpg)
 
 This is where we define the shapes and strides of the inputs.
 
-## [1:15:15](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4515)
+[1:15:15](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4515)
 
 ![Screenshot at 1:15:15 in the video](images/image-b2d356051c3c2d0735f8b1f4.jpg)
 
 Once we have the problem defined in terms of shapes and strides, we go on to define the tile shape. This is what a single thread block is going to compute on. But the problem with a single thread block is that it does not make use of thread block clusters and so on. So we will see later on, maybe, how to expand this into making it compatible with thread block clusters.
 
-## [1:15:44](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4544)
+[1:15:44](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4544)
 
 ![Screenshot at 1:15:44 in the video](images/image-afaac061abbb4c5be0a09296.jpg)
 
@@ -867,7 +907,7 @@ But the idea is that first you pick a thread block size. This is typically, agai
 
 Once a thread block shape is chosen, which is in terms of block $M$, block $N$, and block $K$.
 
-## [1:16:11](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4571)
+[1:16:11](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4571)
 
 ![Screenshot at 1:16:11 in the video](images/image-ef06e7c9eb73b96c2f1efba2.jpg)
 
@@ -881,7 +921,7 @@ For making sure data can be tiled correctly. And so you tile this atom over your
 
 You construct the layout of shared memory using just one line. Essentially, this example has absolutely zero lines of address arithmetic computation. Thanks to CuTe. But the idea is to learn the idioms, which make it super easy. So, `tile_to_shape` is one such idiom that helps you tile this to this shape, this tile to this shape.
 
-## [1:18:07](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4687)
+[1:18:07](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4687)
 
 ![Screenshot at 1:18:07 in the video](images/image-8d3811abbf5c034365ec86cd.jpg)
 
@@ -891,7 +931,7 @@ unit of compute, which is the MMA instruction. This maps lower; it maps directly
 
 Can we see that? That's why the GMMA itself is attributed to $K$-major in the instruction that's mentioned here. Now, once the TiledMMA is constructed, we go on to construct the $A$ and $B$ tensors here, which is essentially done using `make_tensor`.
 
-## [1:19:28](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4768)
+[1:19:28](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4768)
 
 ![Screenshot at 1:19:28 in the video](images/image-ab62674b9d8c116f215ece6f.jpg)
 
@@ -903,31 +943,31 @@ And then it also takes information on the tile shape that you want for the tilin
 
 How many TMA? I mean, CuTe also needs to figure out how many TMA instructions to issue to load this tile of data. So all of that is essentially done under the hood in CuTe to simplify the computation. So this
 
-## [1:21:03](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4863)
+[1:21:03](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4863)
 
 ![Screenshot at 1:21:03 in the video](images/image-863cffbe154dc5cadee77f3c.jpg)
 
 makes it super good for developer productivity. Wherein you create an MMA atom, you create a TMA atom, you create your tensors. And that's it. You're now ready to launch your kernel. There's nothing else needed from
 
-## [1:21:14](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4874)
+[1:21:14](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4874)
 
 ![Screenshot at 1:21:14 in the video](images/image-69bb480a2abbeb695760f380.jpg)
 
 the setup point of view, other than the basic recipes for a kernel itself.
 
-## [1:21:20](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4880)
+[1:21:20](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4880)
 
 ![Screenshot at 1:21:20 in the video](images/image-fa4062e4d9fa9bb8654f871e.jpg)
 
 To launch a kernel, again, we use a new launch mechanism, which is introduced in Hopper. But...
 
-## [1:21:29](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4889)
+[1:21:29](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4889)
 
 ![Screenshot at 1:21:29 in the video](images/image-547f82fb8ca596b828c34075.jpg)
 
 CUTLASS has an abstraction for it, which makes it super simple. Again, to launch clusters, to launch kernels which can support thread block clusters. And so, once the kernel itself is launched, we can go to the device code to continue on from there. In the device code section, we can see that
 
-## [1:21:52](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4912)
+[1:21:52](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4912)
 
 ![Screenshot at 1:21:52 in the video](images/image-cb512823bddc4c651d6eff33.jpg)
 
@@ -935,37 +975,37 @@ It takes in the inputs of the A pointer, B pointer, and C pointer, of course. No
 
 So you can see that it's a fairly simple thing that
 
-## [1:22:20](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4940)
+[1:22:20](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4940)
 
 ![Screenshot at 1:22:20 in the video](images/image-5300b827639550a233cec107.jpg)
 
 it's taking in, in terms of what the parameters are for the device-side kernel. These are just a bunch of static asserts to make sure that everything matches up to
 
-## [1:22:30](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4950)
+[1:22:30](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4950)
 
 ![Screenshot at 1:22:30 in the video](images/image-6997579d20d39244c12292dd.jpg)
 
 expectation, and CuTe can. You will not get further static asserts later from CuTe. But again, if there's
 
-## [1:22:37](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4957)
+[1:22:37](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4957)
 
 ![Screenshot at 1:22:37 in the video](images/image-57cdf900bbce3ce393d09412.jpg)
 
 something wrong, CuTe will usually throw a static assert in one of its usages. So now that we are ready to run the kernel, we
 
-## [1:22:49](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4969)
+[1:22:49](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4969)
 
 ![Screenshot at 1:22:49 in the video](images/image-9511d64232d46cee5f2bc3f3.jpg)
 
 essentially try to create what is known as a partitioning of tensors, to make sure that
 
-## [1:22:56](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4976)
+[1:22:56](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4976)
 
 ![Screenshot at 1:22:56 in the video](images/image-415c61fefb0770eff4a12a71.jpg)
 
 we can specifically deal with data only for this thread block or thread block cluster. Because that's how the GPU operates, right? GPUs operate on thread block clusters. You need to operate on a block of data. And to create that block of data, you need to tile and then partition your data. So now let's go ahead and see how that's done.
 
-## [1:23:17](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4997)
+[1:23:17](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=4997)
 
 ![Screenshot at 1:23:17 in the video](images/image-dc17ecb6a3ff835f29046143.jpg)
 
@@ -973,7 +1013,7 @@ We have a generic API, which is for getting what is known as a TMA tensor. Typic
 
 Make sure that that information gets passed along in a way that TMA expects, so that it can use it to do the TMA-based copies. So the make TMA atom, or some API that we created, also sets up the TMA itself, to make sure that it knows it has all the information about the tensor to do the out-of-bounds calculations to get the pointers, and so on and so forth.
 
-## [1:24:10](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5050)
+[1:24:10](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5050)
 
 ![Screenshot at 1:24:10 in the video](images/image-90041f49d13fa49566589a1c.jpg)
 
@@ -981,19 +1021,19 @@ So now we have the tensors. Now it's time to tile them. So we know that we tile 
 
 I am operating only on a specific block. I tile the data and then get only my local tile of it. And essentially, that makes sure that I am operating specifically on my block of data. Now I have
 
-## [1:24:56](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5096)
+[1:24:56](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5096)
 
 ![Screenshot at 1:24:56 in the video](images/image-b3d7726b9407c67aec8e8eae.jpg)
 
 My block of data. And essentially, now, this is just creating the shared memory tensor itself, getting the pointer to it from dynamic shared memory that was
 
-## [1:25:07](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5107)
+[1:25:07](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5107)
 
 ![Screenshot at 1:25:07 in the video](images/image-77071a0cfa1e96a37425b2e1.jpg)
 
 Allocated, and then making sure that it is a tensor itself. Now, once you have created the local tile.
 
-## [1:25:16](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5116)
+[1:25:16](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5116)
 
 ![Screenshot at 1:25:16 in the video](images/image-26d154a05361f5c72cca71e4.jpg)
 
@@ -1001,7 +1041,7 @@ It's time to partition the data so that you can essentially perform the copy. To
 
 So that's why it's hard coded to one and zero, because in this case it's just a single cluster; the cluster size is just one.
 
-## [1:25:50](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5150)
+[1:25:50](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5150)
 
 ![Screenshot at 1:25:50 in the video](images/image-7cb3864b6dd6ebb1d7948e7b.jpg)
 
@@ -1009,19 +1049,19 @@ And what we are telling the TMA partitioner is: help me partition the shared mem
 
 The TMA itself can handle specifically the parts that it cares about for a particular instruction, and so on. This is one way of doing it in Hopper. There are other ways of doing it prior to Hopper, and there are also other examples available in the CuTe repository, or rather the CUTLASS repository, wherein you can see those examples. I'm just showing one example quickly here.
 
-## [1:26:42](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5202)
+[1:26:42](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5202)
 
 ![Screenshot at 1:26:42 in the video](images/image-87cfee48941121c8359afe48.jpg)
 
 Wherein you have the same idea of partitioning the data for source and destination, to get a source tensor and a destination tensor, which is partitioned, so that you can perform the copy.
 
-## [1:26:55](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5215)
+[1:26:55](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5215)
 
 ![Screenshot at 1:26:55 in the video](images/image-20fac79a478eedfe75aedd3a.jpg)
 
 So this is essentially partitioning the data to make sure the copy itself can be done.
 
-## [1:27:00](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5220)
+[1:27:00](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5220)
 
 ![Screenshot at 1:27:00 in the video](images/image-8eddcc1f41cfaf030bf3020b.jpg)
 
@@ -1029,31 +1069,31 @@ Now we do a similar thing for the B tensor, and we compute the transaction bytes
 
 It will contain that. The partition information also contains it for all stages, so you just want to make sure you are getting the size only for the first part, which is for a particular stage.
 
-## [1:27:36](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5256)
+[1:27:36](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5256)
 
 ![Screenshot at 1:27:36 in the video](images/image-797892078dd6cdc2c89c503a.jpg)
 
 Now we have created the tensors. We've tiled it. And then after tiling it, we partitioned it to make sure it is distributed in terms of the number of TMAs that need to be done. If a particular tile needs four TMA instructions, the partitioner knows how to partition that into four instructions, what offsets to use for each, and so on and so forth.
 
-## [1:27:57](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5277)
+[1:27:57](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5277)
 
 ![Screenshot at 1:27:57 in the video](images/image-0642275f21fa07d766de5383.jpg)
 
 So now we are actually most of the way done in terms of getting things set up.
 
-## [1:28:03](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5283)
+[1:28:03](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5283)
 
 ![Screenshot at 1:28:03 in the video](images/image-dd4e557b83bbfa20d70c6316.jpg)
 
 The last thing that needs to be set up is the barriers that we spoke about. We set things up for the producers, but we have yet to set up
 
-## [1:28:14](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5294)
+[1:28:14](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5294)
 
 ![Screenshot at 1:28:14 in the video](images/image-ddc7844f7a6af00f95453b4a.jpg)
 
 the barriers themselves, and the barriers are again stored in shared memory on Hopper. The same CUDA barriers that are based on Ampere style are also shared memory based. And so,
 
-## [1:28:28](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5308)
+[1:28:28](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5308)
 
 ![Screenshot at 1:28:28 in the video](images/image-6a0fee4deac66ea647809d7f.jpg)
 
@@ -1061,25 +1101,25 @@ essentially, you need to initialize the barriers again using some APIs. Now, CUT
 
 information on what's going on, and to provide a minimal example, cutting through as many layers of abstraction as possible.
 
-## [1:29:02](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5342)
+[1:29:02](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5342)
 
 ![Screenshot at 1:29:02 in the video](images/image-1ce8362d4d319c61ae4707c8.jpg)
 
 Essentially, we have the transaction barriers, which count both transaction and arrival counts. The arrival count is just saying how many threads have arrived. And we have the other one, which is just a cluster barrier, which just counts the arrival count. We made this separation in CUTLASS so that we specifically make sure we're not misusing the barriers in some way.
 
-## [1:29:24](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5364)
+[1:29:24](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5364)
 
 ![Screenshot at 1:29:24 in the video](images/image-a95e088b94b56c4fe99306f7.jpg)
 
 So we have a number of pipeline stages that we spoke about, the software pipeline. We initialize as many barriers as there are pipeline stages, so that each pipeline stage is tracked individually for when it is produced, when it is consumed, and so on. So once
 
-## [1:29:42](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5382)
+[1:29:42](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5382)
 
 ![Screenshot at 1:29:42 in the video](images/image-f4c2a559cc26e78305db62e1.jpg)
 
 we initialize the pipelines themselves. Because this is cluster-wide visible shared memory, we do a cluster-wide sync to make sure that all CTAs, all the thread blocks in the cluster, are now ready to go, because if data is going to be multicast from one shared memory to another shared memory, its barrier needs to be initialized, and so on.
 
-## [1:30:07](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5407)
+[1:30:07](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5407)
 
 ![Screenshot at 1:30:07 in the video](images/image-df2cd96fb78ba054e8561012.jpg)
 
@@ -1087,7 +1127,7 @@ So we move on to the stage where we are now ready to copy—finally. And so, to 
 
 We've already tiled it. We've already partitioned it. We also now have the barriers initialized. So this is literally taking all of that information to do the copy. So the copy itself...
 
-## [1:30:44](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5444)
+[1:30:44](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5444)
 
 ![Screenshot at 1:30:44 in the video](images/image-9d79c70925abac8d68a0e67f.jpg)
 
@@ -1095,25 +1135,25 @@ You know that you are dealing with TMA, and so you need to pass it a TMA barrier
 
 Now we are ready to do the MMA itself.
 
-## [1:31:17](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5477)
+[1:31:17](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5477)
 
 ![Screenshot at 1:31:17 in the video](images/image-3c8f090c21bd8333c389fb90.jpg)
 
 To keep track of these barriers, we also create what is known as a pipeline state.
 
-## [1:31:24](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5484)
+[1:31:24](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5484)
 
 ![Screenshot at 1:31:24 in the video](images/image-69c60e01d63de56aaabea5af.jpg)
 
 The pipeline state helps manipulate these barriers because it is a circular buffer. You want to make sure that you do not overflow the buffer or use illegal indices.
 
-## [1:31:34](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5494)
+[1:31:34](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5494)
 
 ![Screenshot at 1:31:34 in the video](images/image-9aa2d1c4e5f294a112f8a55f.jpg)
 
 So now, going to the MMA portion of things: we've copied the data now, or rather, we've issued the copies.
 
-## [1:31:43](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5503)
+[1:31:43](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5503)
 
 ![Screenshot at 1:31:43 in the video](images/image-e2e4d126e8a68f6038208ef8.jpg)
 
@@ -1127,7 +1167,7 @@ of A and B, and also the output of the tensor core C. This is to figure out what
 
 But what these APIs do in Hopper is essentially create what is known as a descriptor, telling the MMA how to load this data from shared memory. Even though it's called a fragment, it's essentially trying
 
-## [1:33:42](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5622)
+[1:33:42](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5622)
 
 ![Screenshot at 1:33:42 in the video](images/image-abe1b8254292754b26023611.jpg)
 
@@ -1135,25 +1175,25 @@ to prescribe to the MMA how the data is partitioned in shared memory, and how to
 
 loaded, if it were loaded into rA or registers. But the idea here is to essentially create, in Hopper, the shared memory descriptors, which will be used by the MMA instruction
 
-## [1:34:16](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5656)
+[1:34:16](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5656)
 
 ![Screenshot at 1:34:16 in the video](images/image-bceabd1e53184c96ade552b0.jpg)
 
 itself.
 
-## [1:34:19](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5659)
+[1:34:19](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5659)
 
 ![Screenshot at 1:34:19 in the video](images/image-a1b5c8be74b716eaad9af50d.jpg)
 
 Pradeep, can you maybe do a little bit higher abstraction from now on, because we're running a little out of time? We are almost done with the kernel itself, because there is only one thing left here: MMA.
 
-## [1:34:36](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5676)
+[1:34:36](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5676)
 
 ![Screenshot at 1:34:36 in the video](images/image-7bf05dbfb82fdd148de0a5f8.jpg)
 
 Once we've created all the partitions, we are ready to consume the data. In terms of consuming the data itself:
 
-## [1:34:43](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5683)
+[1:34:43](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5683)
 
 ![Screenshot at 1:34:43 in the video](images/image-5def39053d15fd9ea804f8e9.jpg)
 
@@ -1161,31 +1201,31 @@ We need to wait for a barrier. Once we wait on the barrier, we go ahead and do t
 
 result that you need to write data to, and you can reload it as well to accumulate, to keep continuously accumulating on it.
 
-## [1:35:16](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5716)
+[1:35:16](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5716)
 
 ![Screenshot at 1:35:16 in the video](images/image-a0723186696cb35914de44ed.jpg)
 
 So once we've done that, we have finished consuming the data. Now we need to wait on these MMAs to complete, which is done using this MMA warpgroup wait. Because MMAs are asynchronous, they need to be explicitly waited upon before we clear or release the barriers themselves. Once the barriers are released, we can
 
-## [1:35:39](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5739)
+[1:35:39](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5739)
 
 ![Screenshot at 1:35:39 in the video](images/image-0d0f467ae26537e22b9ccf09.jpg)
 
 go on and produce more data for it.
 
-## [1:35:42](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5742)
+[1:35:42](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5742)
 
 ![Screenshot at 1:35:42 in the video](images/image-cabd852330133afd45317a28.jpg)
 
 Finally, what we have is the epilogue, which is just writing out the data. You can trust me—you can take my word for it—but this is actually just the entire device code; it is under a hundred lines.
 
-## [1:35:53](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5753)
+[1:35:53](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5753)
 
 ![Screenshot at 1:35:53 in the video](images/image-5bad064192537dbde31302c4.jpg)
 
 If you tweak this kernel enough, you can get probably like 70 to 80 percent of what cuBLAS can get in terms of performance. So that's essentially tying everything
 
-## [1:36:08](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5768)
+[1:36:08](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5768)
 
 ![Screenshot at 1:36:08 in the video](images/image-3a773e390f2f7eec6234b841.jpg)
 
@@ -1193,19 +1233,21 @@ together in terms of writing a performant GEMM in about a hundred lines of code.
 
 Yeah, thank you very, very much; you go so much into
 
-## [1:36:28](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5788)
+## Advanced optimizations and Q&A
+
+[1:36:28](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5788)
 
 ![Screenshot at 1:36:28 in the video](images/image-4ba8b17cbb0c1be159e3cdf9.jpg)
 
 detail. I think for me it's a little bit of information overload. I'm very happy that we have recorded this session.
 
-## [1:36:35](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5795)
+[1:36:35](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5795)
 
 ![Screenshot at 1:36:35 in the video](images/image-25c2bc3c6ce0cc505db93017.jpg)
 
 Also, I feel that maybe in the future we may have some intermediate
 
-## [1:36:40](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5800)
+[1:36:40](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5800)
 
 ![Screenshot at 1:36:40 in the video](images/image-fe6b15d38c0214cf128b1d96.jpg)
 
@@ -1213,7 +1255,7 @@ things, because we had one very—I would say—intro talk about CUTLASS and so 
 
 So at least I'm hopeful that this will be a placeholder for folks to go back and refer to.
 
-## [1:37:07](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5827)
+[1:37:07](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5827)
 
 ![Screenshot at 1:37:07 in the video](images/image-2f8cb78423d0b51034cbfdf8.jpg)
 
@@ -1223,25 +1265,25 @@ It involves specializing the warps into DMAs and MMAs so that they can operate c
 
 main loop overlapping with the epilogue, so that you can essentially make sure your pipelines are super busy—the tensor core pipeline is always busy. And there's also more efficient usage of synchronization primitives to make sure that you wait for barriers ahead of time, so that you even hide the latency of waiting for the barriers themselves.
 
-## [1:38:14](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5894)
+[1:38:14](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5894)
 
 ![Screenshot at 1:38:14 in the video](images/image-40b61cd13cb9544c4e067f60.jpg)
 
 So I will skip this portion in the interest of time, but the slides are there to go over, where we explain what is essentially the lifetime of a GEMM and how we break it into three sections.
 
-## [1:38:27](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5907)
+[1:38:27](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5907)
 
 ![Screenshot at 1:38:27 in the video](images/image-fe5d2ff94917aacb4fa81576.jpg)
 
 And then how it's scheduled on the GPU itself using different schedules. The high-level overview here is that it's a ping-pong schedule. You can see that the tensor core operations are overlapping with the epilogue here. And there are other schedules
 
-## [1:38:43](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5923)
+[1:38:43](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5923)
 
 ![Screenshot at 1:38:43 in the video](images/image-c0865b8b255ecb6510861cfa.jpg)
 
 where the tensor core operations do not overlap with the epilogue, and there are benefits to each approach. Some perform better. So if you don't overlap them, you get better MMA utilization, but if you overlap them, there's more register pressure, and so on and so forth.
 
-## [1:38:59](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5939)
+[1:38:59](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5939)
 
 ![Screenshot at 1:38:59 in the video](images/image-7b243c7c22d9bf263757d1df.jpg)
 
@@ -1249,19 +1291,19 @@ So there are also optimizations beyond all of this, which are what we know as—
 
 1.0.1, 2.0.1, and 5.0.1 optimizations, and others that I couldn't even fit in this information deck.
 
-## [1:39:29](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5969)
+[1:39:29](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5969)
 
 ![Screenshot at 1:39:29 in the video](images/image-84c0111f387063e341784776.jpg)
 
 Hopefully, you can see the benefits that CUTLASS brings in terms of what to use. I've also put a general recipe on when to use what. With this, it will just be left here for reference.
 
-## [1:39:43](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5983)
+[1:39:43](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5983)
 
 ![Screenshot at 1:39:43 in the video](images/image-abf39c5e23236a7b414fe224.jpg)
 
 And yeah, again, this is more rules of thumb. If you are looking at the profiler and you are not sure which kernel to pick, it also tells you—gives you information on—how to use which shape and when each of those things matter. And yep.
 
-## [1:39:58](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5998)
+[1:39:58](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5998)
 
 ![Screenshot at 1:39:58 in the video](images/image-b4265f35b8ba240c77d8933e.jpg)
 
