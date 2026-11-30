@@ -1237,8 +1237,6 @@ Yeah, thank you very, very much; you go so much into
 
 [1:36:28](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5788)
 
-![Screenshot at 1:36:28 in the video](images/image-4ba8b17cbb0c1be159e3cdf9.jpg)
-
 detail. I think for me it's a little bit of information overload. I'm very happy that we have recorded this session.
 
 [1:36:35](https://www.youtube.com/watch?v=hQ9GPnV0-50&t=5795)
